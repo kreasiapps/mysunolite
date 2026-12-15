@@ -28,10 +28,10 @@ const { once } = require('node:events');
 const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = __dirname;
-const INDEX = path.join(ROOT, 'index.html');
-const ADMIN_HTML = path.join(ROOT, 'admin.html');
+const INDEX = path.join(ROOT, 'public', 'index.html');
+const ADMIN_HTML = path.join(ROOT, 'public', 'admin.html');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
-const PLAYLIST_FILE = path.join(ROOT, 'playlist.json');
+const PLAYLIST_FILE = path.join(ROOT, 'public', 'playlist.json');
 // Override PIN admin lama (admin-pins.json) tetap dibaca agar PIN yang
 // pernah diganti dari panel lama tidak terkunci setelah upgrade ke Lite.
 const PIN_OVERRIDES_FILE = path.join(ROOT, 'admin-pins.json');

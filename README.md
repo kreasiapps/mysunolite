@@ -50,23 +50,23 @@ SUNO_TOKEN="token-suno" npm start   # hanya untuk lagu privat
 
 **Pemutar — lagu sedang diputar**
 
-![Pemutar](screenshots/player.jpg)
+![Pemutar](public/screenshots/player.jpg)
 
 **Menu unduh dari judul lagu (M4A, MP3, WAV, FLAC)**
 
-![Menu unduh](screenshots/download-menu.jpg)
+![Menu unduh](public/screenshots/download-menu.jpg)
 
 **Tema terang**
 
-![Tema terang](screenshots/player-light.jpg)
+![Tema terang](public/screenshots/player-light.jpg)
 
 **Panel admin**
 
-![Panel admin](screenshots/admin.jpg)
+![Panel admin](public/screenshots/admin.jpg)
 
 **Daftar lagu di admin**
 
-![Daftar lagu admin](screenshots/admin-tracks.jpg)
+![Daftar lagu admin](public/screenshots/admin-tracks.jpg)
 
 ## Admin
 
@@ -84,11 +84,11 @@ PIN yang sebelumnya pernah diganti dari panel versi penuh (file
 
 | File | Isi |
 | --- | --- |
-| `playlist.json` | Satu playlist utama: `name`, `description`, `image`, `tracks[]` |
+| `public/playlist.json` | Satu playlist utama: `name`, `description`, `image`, `tracks[]` |
 | `config.json` | `appName`, `themeColor` |
 | `admin-pins.json` | (opsional, gitignored) override PIN lama |
 
-Setiap lagu di `playlist.json` berbentuk
+Setiap lagu di `public/playlist.json` berbentuk
 `{ id, title, artist, genre, image, duration, audio, songUrl, addedAt }`
 dengan `audio` = `/api/audio/<id>`.
 
@@ -100,18 +100,20 @@ hasil edit admin di KV. Frontend yang sama persis dipakai; yang membedakannya
 hanya tempat penyimpanan dan tidak adanya ffmpeg.
 
 ```bash
-npx wrangler kv namespace create PLAYLIST_KV   # salin id ke wrangler.toml
+npm run deploy:workers                          # langsung bisa jalan
 npx wrangler secret put ADMIN_PIN              # opsional, default 123456
 npx wrangler secret put SESSION_SECRET         # disarankan
 npx wrangler secret put SUNO_TOKEN             # opsional, hanya lagu privat
-npm run deploy:workers                          # atau: npx wrangler deploy
 ```
 
 Catatan versi Workers:
 
-- Playlist dibaca dari KV; selama KV masih kosong, isinya diambil dari
-  `playlist.json` di repo ini. Perubahan dari panel admin ditulis ke KV,
-  bukan ke file.
+- Binding KV bersifat opsional dan sengaja tidak diaktifkan di `wrangler.toml`
+  agar deploy pertama langsung berhasil. Tanpa KV, playlist dibaca dari seed
+  `public/playlist.json` dan perubahan dari panel admin dibalas 501. Untuk
+  mengaktifkannya: buat namespace (`npx wrangler kv namespace create
+  PLAYLIST_KV`), aktifkan blok `kv_namespaces` di `wrangler.toml` dengan id
+  tersebut, lalu redeploy — setelah itu edit admin tersimpan di KV.
 - Unduhan MP3/WAV/FLAC otomatis nonaktif (tampil gelap di menu) karena
   Workers tidak bisa menjalankan ffmpeg; M4A tetap bisa.
 - Audio didekripsi per rentang byte dengan WebCrypto, jadi seek tetap jalan.

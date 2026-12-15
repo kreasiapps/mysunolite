@@ -1,12 +1,17 @@
 # Konfigurasi Cloudflare Workers untuk Suno Lite.
 #
-# Sebelum deploy pertama:
-#   1) Buat KV:  npx wrangler kv namespace create PLAYLIST_KV
-#      lalu salin id namespace-nya ke "id" di bawah.
-#   2) Secret:   npx wrangler secret put ADMIN_PIN        (default 123456 bila kosong)
-#                npx wrangler secret put SESSION_SECRET   (disarankan)
-#                npx wrangler secret put SUNO_TOKEN       (opsional, hanya lagu privat)
-#   3) Deploy:   npx wrangler deploy      (atau: npm run deploy:workers)
+# Deploy langsung bisa jalan tanpa langkah KV di bawah:
+#   npx wrangler deploy      (atau: npm run deploy:workers)
+#
+# Secret (opsional):  npx wrangler secret put ADMIN_PIN        (default 123456)
+#                     npx wrangler secret put SESSION_SECRET   (disarankan)
+#                     npx wrangler secret put SUNO_TOKEN       (hanya lagu privat)
+#
+# KV bersifat opsional — tanpa KV, playlist dibaca dari seed
+# public/playlist.json dan edit dari panel admin dibalas 501.
+# Untuk mengaktifkan penyimpanan playlist di KV:
+#   1) npx wrangler kv namespace create PLAYLIST_KV
+#   2) Salin id-nya, aktifkan blok kv_namespaces di bawah, redeploy.
 name = "mysunolite"
 main = "worker.js"
 compatibility_date = "2025-01-01"
@@ -15,14 +20,13 @@ compatibility_date = "2025-01-01"
 APP_NAME = "My Suno"
 THEME_COLOR = "#00a347"
 
-# Playlist hasil edit admin disimpan di KV ini. Bila masih kosong,
-# worker memakai seed dari playlist.json (aset statis di folder ini).
-[[kv_namespaces]]
-binding = "PLAYLIST_KV"
-id = "GANTI_DENGAN_ID_KV_ANDA"
+# Aktifkan setelah membuat namespace KV (lihat instruksi di atas):
+# [[kv_namespaces]]
+# binding = "PLAYLIST_KV"
+# id = "<id-namespace-dari-wrangler-kv-namespace-create>"
 
 # Halaman statis (index.html, admin.html, screenshots, playlist.json seed)
-# disajikan dari folder proyek ini.
+# disajikan dari folder public/.
 [assets]
-directory = "."
+directory = "./public"
 binding = "ASSETS"
