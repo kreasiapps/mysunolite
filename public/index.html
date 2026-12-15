@@ -429,7 +429,7 @@
           <svg class="icon" id="volIconOn"><use href="#i-volume"></use></svg>
           <svg class="icon" id="volIconOff" hidden><use href="#i-volume-x"></use></svg>
         </button>
-        <input class="range vol" id="vol" type="range" min="0" max="100" value="80" aria-label="Volume">
+        <input class="range vol" id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
       </div>
     </div>
   </div>
@@ -982,8 +982,9 @@
       /* ---------- Muat data ---------- */
 
       function restorePreferences() {
-        var savedVolume = Number(storeGet(STORE.volume));
-        audio.volume = Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 1 ? savedVolume : 0.8;
+        var savedRaw = storeGet(STORE.volume);
+        var savedVolume = savedRaw === null ? NaN : Number(savedRaw);
+        audio.volume = Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 1 ? savedVolume : 1;
         state.shuffle = storeGet(STORE.shuffle) === '1';
         var savedRepeat = storeGet(STORE.repeat);
         state.repeat = savedRepeat === 'all' || savedRepeat === 'one' ? savedRepeat : 'off';

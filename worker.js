@@ -91,6 +91,32 @@ function base64ToBytes(b64) {
   return out;
 }
 
+function b64UrlToBytes(str) {
+  const b64 = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  return base64ToBytes(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+}
+
+// Cache KV opsional: metadata clip & kunci rights dibagi antar-isolate,
+// sehingga request audio lanjutan tidak mengulang fetch yang sama.
+async function kvGetJson(env, key) {
+  if (!env.PLAYLIST_KV) return null;
+  try {
+    const value = await env.PLAYLIST_KV.get(key);
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function kvPutJson(env, key, value, ttlSeconds) {
+  if (!env.PLAYLIST_KV) return;
+  try {
+    await env.PLAYLIST_KV.put(key, JSON.stringify(value), { expirationTtl: ttlSeconds });
+  } catch {
+    /* cache bersifat best-effort */
+  }
+}
+
 async function sha256Bytes(text) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
@@ -297,6 +323,12 @@ async function getClip(id, env) {
   const cached = clipCache.get(id);
   if (cached && cached.expires > Date.now()) return cached.data;
 
+  const savedClip = await kvGetJson(env, `clip:${id}`);
+  if (savedClip && savedClip.id) {
+    clipCache.set(id, { data: savedClip, expires: Date.now() + CLIP_TTL });
+    return savedClip;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -312,6 +344,7 @@ async function getClip(id, env) {
     const clip = await response.json();
     if (!clip || !clip.id) throw httpError(502, 'Respons lagu dari Suno tidak terduga.');
     clipCache.set(id, { data: clip, expires: Date.now() + CLIP_TTL });
+    await kvPutJson(env, `clip:${id}`, clip, CLIP_TTL / 1000);
     return clip;
   } catch (err) {
     if (err?.name === 'AbortError') throw httpError(504, 'Suno terlalu lama membalas untuk lagu ini.');
@@ -343,6 +376,23 @@ async function getRights(id, env) {
   const cached = rightsCache.get(id);
   if (cached && cached.expires > Date.now()) return cached;
 
+  const savedRights = await kvGetJson(env, `rights:${id}`);
+  if (savedRights?.key && savedRights?.iv) {
+    try {
+      const iv = b64UrlToBytes(savedRights.iv);
+      if (iv.length === 16) {
+        const key = await crypto.subtle.importKey('raw', b64UrlToBytes(savedRights.key), { name: 'AES-CTR' }, false, [
+          'decrypt',
+        ]);
+        const entry = { key, iv, expires: Date.now() + RIGHTS_TTL };
+        rightsCache.set(id, entry);
+        return entry;
+      }
+    } catch {
+      /* jatuh ke pengambilan baru di bawah */
+    }
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -361,6 +411,7 @@ async function getRights(id, env) {
     const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-CTR' }, false, ['decrypt']);
     const entry = { key, iv, expires: Date.now() + RIGHTS_TTL };
     rightsCache.set(id, entry);
+    await kvPutJson(env, `rights:${id}`, { key: bytesToB64Url(keyBytes), iv: bytesToB64Url(iv) }, RIGHTS_TTL / 1000);
     return entry;
   } catch (err) {
     if (err?.name === 'AbortError') return null;
@@ -446,6 +497,12 @@ function downloadDisposition(title, ext) {
 
 /* ---------- Audio: streaming dengan dekripsi per rentang ---------- */
 
+function parseContentRange(value) {
+  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(String(value || '').trim());
+  if (!match) return null;
+  return { start: Number(match[1]), end: Number(match[2]), total: match[3] === '*' ? null : Number(match[3]) };
+}
+
 async function serveAudio(req, id, env, { download = false } = {}) {
   if (!UUID_RE.test(id)) return jsonResponse(400, { error: 'ID lagu tidak valid.' });
 
@@ -453,6 +510,7 @@ async function serveAudio(req, id, env, { download = false } = {}) {
   const media = pickMedia(clip);
   if (!media) throw httpError(404, 'Lagu ini tidak memiliki audio yang tersedia.');
   const downloadHeaders = download ? { 'content-disposition': downloadDisposition(clip.title, 'm4a') } : {};
+  const cdnHeaders = { 'user-agent': UA, referer: 'https://suno.com/' };
 
   const rights = await getRights(id, env);
   if (!rights) {
@@ -465,10 +523,7 @@ async function serveAudio(req, id, env, { download = false } = {}) {
     if (!download) {
       return new Response(null, { status: 302, headers: { location: media.url, 'cache-control': 'no-store' } });
     }
-    const upstream = await fetch(media.url, {
-      method: req.method,
-      headers: { 'user-agent': UA, referer: 'https://suno.com/' },
-    });
+    const upstream = await fetch(media.url, { method: req.method, headers: cdnHeaders });
     if (!upstream.ok && upstream.status !== 206) {
       throw httpError(502, `CDN audio Suno mengembalikan error (${upstream.status}).`);
     }
@@ -482,68 +537,103 @@ async function serveAudio(req, id, env, { download = false } = {}) {
     });
   }
 
-  // Kenali total ukuran lewat HEAD CDN, lalu ambil & dekripsi hanya rentang yang diminta.
-  const head = await fetch(media.url, {
-    method: 'HEAD',
-    headers: { 'user-agent': UA, referer: 'https://suno.com/' },
-  });
-  if (!head.ok) throw httpError(502, `CDN audio Suno mengembalikan error (${head.status}).`);
-  const total = Number(head.headers.get('content-length'));
-  if (!Number.isFinite(total) || total <= 0) throw httpError(502, 'Suno mengembalikan audio tanpa panjang.');
-  const contentType = audioContentType(media, head.headers.get('content-type'));
-
-  const range416 = () =>
+  const range416 = (total) =>
     new Response(null, {
       status: 416,
-      headers: { 'content-range': `bytes */${total}`, 'accept-ranges': 'bytes' },
+      headers: { 'content-range': total ? `bytes */${total}` : 'bytes */*', 'accept-ranges': 'bytes' },
     });
-  const parsed = parseRequestRange(req.headers.get('range'));
-  if (parsed === 'invalid') return range416();
 
-  let start = 0;
-  let end = total - 1;
-  let partial = false;
-  if (parsed) {
-    partial = true;
-    start = parsed.start === null ? Math.max(0, total - parsed.end) : parsed.start;
-    end = parsed.start === null ? total - 1 : Math.min(parsed.end ?? total - 1, total - 1);
-    if (start >= total || end < start) return range416();
-  }
-
-  const headers = {
-    'content-type': contentType,
-    'accept-ranges': 'bytes',
-    'cache-control': 'no-store',
-    ...downloadHeaders,
-  };
+  // HEAD: cukup ambil total ukuran (fallback rentang 0-0 bila HEAD tidak menjawab panjang).
   if (req.method === 'HEAD') {
-    return new Response(null, { status: 200, headers: { ...headers, 'content-length': String(total) } });
+    let total = null;
+    let type = '';
+    const head = await fetch(media.url, { method: 'HEAD', headers: cdnHeaders }).catch(() => null);
+    if (head?.ok) {
+      total = Number(head.headers.get('content-length')) || null;
+      type = audioContentType(media, head.headers.get('content-type'));
+    }
+    if (!total) {
+      const probe = await fetch(media.url, { headers: { ...cdnHeaders, range: 'bytes=0-0' } }).catch(() => null);
+      const cr = probe ? parseContentRange(probe.headers.get('content-range')) : null;
+      if (cr?.total) {
+        total = cr.total;
+        type = audioContentType(media, probe.headers.get('content-type'));
+      }
+    }
+    if (!total) throw httpError(502, 'Suno mengembalikan audio tanpa panjang.');
+    return new Response(null, {
+      status: 200,
+      headers: {
+        'content-type': type,
+        'content-length': String(total),
+        'accept-ranges': 'bytes',
+        'cache-control': 'no-store',
+        ...downloadHeaders,
+      },
+    });
   }
 
-  const blockStart = start - (start % 16);
+  const parsed = parseRequestRange(req.headers.get('range'));
+  if (parsed === 'invalid') return range416(null);
+
+  // Rentang suffix ("bytes=-N") butuh total lebih dulu (langka); jalur umum cukup satu fetch.
+  let knownTotal = null;
+  if (parsed && parsed.start === null) {
+    const head = await fetch(media.url, { method: 'HEAD', headers: cdnHeaders }).catch(() => null);
+    knownTotal = head?.ok ? Number(head.headers.get('content-length')) || null : null;
+    if (!knownTotal) throw httpError(502, 'Suno mengembalikan audio tanpa panjang.');
+  }
+
+  const wantStart = parsed ? (parsed.start === null ? Math.max(0, knownTotal - parsed.end) : parsed.start) : 0;
+  const reqEnd = parsed && parsed.start !== null ? parsed.end : null; // suffix: minta terbuka sampai akhir
+  const blockStart = wantStart - (wantStart % 16);
+
   const upstream = await fetch(media.url, {
-    headers: { 'user-agent': UA, referer: 'https://suno.com/', range: `bytes=${blockStart}-${end}` },
+    headers: {
+      ...cdnHeaders,
+      ...(parsed || blockStart > 0 ? { range: `bytes=${blockStart}-${reqEnd ?? ''}` } : {}),
+    },
   });
-  if (upstream.status === 416) return range416();
+  if (upstream.status === 416) {
+    const cr = parseContentRange(upstream.headers.get('content-range'));
+    return range416(cr?.total || knownTotal);
+  }
   if (!upstream.ok && upstream.status !== 206) {
     throw httpError(502, `CDN audio Suno mengembalikan error (${upstream.status}).`);
   }
 
-  let encrypted = new Uint8Array(await upstream.arrayBuffer());
-  if (upstream.status === 200) {
+  const buf = new Uint8Array(await upstream.arrayBuffer());
+  const headers = {
+    'content-type': audioContentType(media, upstream.headers.get('content-type')),
+    'accept-ranges': 'bytes',
+    'cache-control': 'no-store',
+    ...downloadHeaders,
+  };
+
+  let total;
+  let end;
+  let encrypted;
+  if (upstream.status === 206) {
+    const cr = parseContentRange(upstream.headers.get('content-range'));
+    if (!cr || cr.total === null) throw httpError(502, 'Suno mengembalikan rentang audio yang tidak valid.');
+    if (cr.start !== blockStart) throw httpError(502, 'Suno mengembalikan rentang audio yang tidak selaras.');
+    total = cr.total;
+    end = reqEnd === null ? cr.end : Math.min(reqEnd, cr.end);
+    if (wantStart >= total || end < wantStart) return range416(total);
+    encrypted = buf;
+  } else {
     // CDN mengabaikan Range: buffer utuh dipotong lokal ke rentang yang diminta.
-    if (encrypted.length !== total) throw httpError(502, 'Audio Suno terpotong saat diterima.');
-    encrypted = encrypted.slice(blockStart, end + 1);
-  } else if (encrypted.length !== end - blockStart + 1) {
-    throw httpError(502, 'Audio Suno terpotong saat diterima.');
+    total = buf.length;
+    end = reqEnd === null ? total - 1 : Math.min(reqEnd, total - 1);
+    if (parsed && (wantStart >= total || end < wantStart)) return range416(total);
+    encrypted = buf.slice(blockStart, end + 1);
   }
 
-  const plain = await decryptSegment(rights, start, end, encrypted);
-  if (partial) headers['content-range'] = `bytes ${start}-${end}/${total}`;
+  const plain = await decryptSegment(rights, wantStart, end, encrypted);
+  if (parsed) headers['content-range'] = `bytes ${wantStart}-${end}/${total}`;
   headers['content-length'] = String(plain.byteLength);
-  return new Response(plain, { status: partial ? 206 : 200, headers });
+  return new Response(plain, { status: parsed ? 206 : 200, headers });
 }
-
 /* ---------- Unduhan (M4A saja; tanpa ffmpeg) ---------- */
 
 const DOWNLOAD_FORMATS = ['m4a', 'mp3', 'wav', 'flac'];
