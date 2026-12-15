@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — Suno Player Lite</title>
+  <meta name="theme-color" content="#121110">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121110; --surface: #1e1d1b; --surface-2: #282623;
+      --border: #37342f; --line-strong: #4a463f;
+      --text: #f5f3f0; --muted: #a8a29e; --faint: #857f78;
+      --accent: #ea580c; --accent-rgb: 234, 88, 12; --on-accent: #ffffff;
+      --ok: #7ee2a8; --err: #ff9a8f;
+      --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--font-ui); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .wrap { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+    h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.02em; }
+    .sub { margin: 0 0 28px; color: var(--muted); font-size: 13px; }
+    .card { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); padding: 22px; margin-bottom: 18px; }
+    .card h2 { margin: 0 0 14px; font-size: 15px; letter-spacing: -0.01em; }
+    .card h2 .count { color: var(--faint); font-weight: 500; font-size: 12px; margin-left: 6px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; min-height: 46px; padding: 10px 12px; margin-bottom: 14px;
+      border-radius: 10px; border: 1px solid var(--line-strong);
+      background: var(--surface-2); color: var(--text); font-size: 16px;
+    }
+    textarea { resize: vertical; min-height: 64px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .row input { flex: 1; min-width: 220px; margin-bottom: 0; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid transparent;
+      font-size: 13px; font-weight: 600; background: var(--accent); color: var(--on-accent);
+    }
+    .btn:hover { filter: brightness(1.07); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+    .btn-glass { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+    .btn-glass:hover { border-color: var(--line-strong); }
+    .btn-danger { background: transparent; border-color: rgba(255, 90, 90, 0.4); color: var(--err); width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; flex: none; }
+    .btn-danger:hover { background: rgba(255, 90, 90, 0.1); filter: none; }
+    .status { min-height: 18px; margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
+    .status[data-type="error"] { color: var(--err); }
+    .status[data-type="success"] { color: var(--ok); }
+    .top-actions { display: flex; gap: 10px; margin-bottom: 22px; flex-wrap: wrap; }
+    .top-actions .spacer { flex: 1; }
+
+    .track-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+    .track-row:last-child { border-bottom: 0; }
+    .track-text { min-width: 0; }
+    .track-title { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-sub { display: block; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .track-dur { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+    .idx { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; width: 26px; text-align: right; }
+    .empty { padding: 26px 8px; text-align: center; color: var(--faint); font-size: 13px; }
+
+    #loginCard { max-width: 400px; margin: 12vh auto 0; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- Login -->
+    <section class="card" id="loginCard">
+      <h1>Admin</h1>
+      <p class="sub">Masuk dengan PIN untuk mengelola playlist.</p>
+      <form id="loginForm">
+        <label for="pinInput">PIN</label>
+        <input type="password" id="pinInput" inputmode="numeric" autocomplete="current-password" required>
+        <button class="btn" type="submit" id="loginBtn" style="width:100%">Masuk</button>
+        <p class="status" id="loginStatus" role="status"></p>
+      </form>
+    </section>
+
+    <!-- Panel -->
+    <section id="panel" hidden>
+      <h1>Playlist utama</h1>
+      <p class="sub">Satu playlist yang diputar di halaman utama.</p>
+
+      <div class="top-actions">
+        <a class="btn btn-glass" href="/" style="text-decoration:none">Buka pemutar</a>
+        <span class="spacer"></span>
+        <button class="btn btn-glass" type="button" id="logoutBtn">Keluar</button>
+      </div>
+
+      <section class="card">
+        <h2>Pengaturan playlist</h2>
+        <form id="settingsForm">
+          <label for="nameInput">Nama playlist</label>
+          <input type="text" id="nameInput" maxlength="120" required>
+          <label for="descInput">Deskripsi</label>
+          <textarea id="descInput" maxlength="500"></textarea>
+          <button class="btn" type="submit" id="saveSettingsBtn">Simpan</button>
+          <p class="status" id="settingsStatus" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Tambah lagu</h2>
+        <form id="addForm">
+          <label for="sunoInput">URL lagu Suno</label>
+          <div class="row">
+            <input type="text" id="sunoInput" placeholder="https://suno.com/song/…" autocomplete="off" required>
+            <button class="btn" type="submit" id="addBtn">Tambah</button>
+          </div>
+          <p class="status" id="addStatus" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Daftar lagu <span class="count" id="trackCountLabel"></span></h2>
+        <div id="trackList"></div>
+        <p class="status" id="listStatus" role="status"></p>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var els = {};
+      ['loginCard', 'loginForm', 'pinInput', 'loginBtn', 'loginStatus', 'panel',
+       'logoutBtn', 'settingsForm', 'nameInput', 'descInput', 'saveSettingsBtn', 'settingsStatus',
+       'addForm', 'sunoInput', 'addBtn', 'addStatus', 'trackCountLabel', 'trackList', 'listStatus']
+        .forEach(function (id) { els[id] = document.getElementById(id); });
+
+      var playlist = null;
+
+      function escapeHtml(v) {
+        return String(v == null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      function formatTime(s) {
+        var sec = Math.max(0, Math.floor(Number(s) || 0));
+        var m = Math.floor(sec / 60);
+        var r = sec % 60;
+        return m + ':' + (r < 10 ? '0' : '') + r;
+      }
+      function setStatus(el, message, type) {
+        el.textContent = message || '';
+        if (type) el.dataset.type = type;
+        else delete el.dataset.type;
+      }
+      function busy(btn, value) { btn.disabled = Boolean(value); }
+
+      async function api(path, options) {
+        var res = await fetch(path, Object.assign({ cache: 'no-store', headers: { 'Content-Type': 'application/json' } }, options || {}));
+        var data = await res.json().catch(function () { return null; });
+        if (!res.ok) {
+          var err = new Error((data && data.error) || 'Permintaan gagal (' + res.status + ').');
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function showPanel() {
+        els.loginCard.hidden = true;
+        els.panel.hidden = false;
+      }
+      function showLogin() {
+        els.panel.hidden = true;
+        els.loginCard.hidden = false;
+        els.pinInput.focus();
+      }
+
+      function render() {
+        if (!playlist) return;
+        els.nameInput.value = playlist.name || '';
+        els.descInput.value = playlist.description || '';
+        var tracks = playlist.tracks || [];
+        els.trackCountLabel.textContent = tracks.length + ' lagu';
+        if (!tracks.length) {
+          els.trackList.innerHTML = '<div class="empty">Belum ada lagu. Tambahkan lewat URL Suno di atas.</div>';
+          return;
+        }
+        els.trackList.innerHTML = tracks.map(function (t, i) {
+          var title = escapeHtml(t.title || 'Untitled');
+          var artist = escapeHtml(t.artist || 'Unknown artist');
+          return '<div class="track-row">'
+            + '<span class="idx">' + (i + 1) + '</span>'
+            + '<span class="track-text"><span class="track-title">' + title + '</span>'
+            + '<span class="track-sub">' + artist + '</span></span>'
+            + '<span class="track-dur">' + formatTime(t.duration) + '</span>'
+            + '<button class="btn btn-danger" type="button" data-remove="' + escapeHtml(t.id) + '" aria-label="Hapus ' + title + '" title="Hapus ' + title + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button>'
+            + '</div>';
+        }).join('');
+      }
+
+      async function loadPlaylist() {
+        playlist = await api('/api/admin/playlist');
+        render();
+        showPanel();
+      }
+
+      els.loginForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        busy(els.loginBtn, true);
+        setStatus(els.loginStatus, '');
+        try {
+          await api('/nugaduhna/login', { method: 'POST', body: JSON.stringify({ pin: els.pinInput.value }) });
+          els.pinInput.value = '';
+          await loadPlaylist();
+        } catch (err) {
+          console.error(err);
+          setStatus(els.loginStatus, err.message || 'PIN salah.', 'error');
+        } finally {
+          busy(els.loginBtn, false);
+        }
+      });
+
+      els.logoutBtn.addEventListener('click', async function () {
+        try { await api('/nugaduhna/logout', { method: 'POST' }); } catch (e) { /* tetap tampilkan login */ }
+        playlist = null;
+        showLogin();
+      });
+
+      els.settingsForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        busy(els.saveSettingsBtn, true);
+        setStatus(els.settingsStatus, '');
+        try {
+          playlist = await api('/api/admin/playlist', {
+            method: 'PUT',
+            body: JSON.stringify({ name: els.nameInput.value, description: els.descInput.value }),
+          });
+          render();
+          setStatus(els.settingsStatus, 'Pengaturan disimpan.', 'success');
+        } catch (err) {
+          setStatus(els.settingsStatus, err.message || 'Gagal menyimpan.', 'error');
+        } finally {
+          busy(els.saveSettingsBtn, false);
+        }
+      });
+
+      els.addForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        busy(els.addBtn, true);
+        setStatus(els.addStatus, '');
+        try {
+          var track = await api('/api/admin/playlist/tracks', {
+            method: 'POST',
+            body: JSON.stringify({ suno: els.sunoInput.value }),
+          });
+          els.sunoInput.value = '';
+          if (playlist) playlist.tracks.unshift(track);
+          render();
+          setStatus(els.addStatus, '“' + (track.title || 'Lagu') + '” ditambahkan.', 'success');
+        } catch (err) {
+          setStatus(els.addStatus, err.message || 'Gagal menambah lagu.', 'error');
+        } finally {
+          busy(els.addBtn, false);
+        }
+      });
+
+      els.trackList.addEventListener('click', async function (event) {
+        var btn = event.target.closest('[data-remove]');
+        if (!btn) return;
+        var trackId = btn.getAttribute('data-remove');
+        busy(btn, true);
+        setStatus(els.listStatus, '');
+        try {
+          await api('/api/admin/playlist/tracks/' + encodeURIComponent(trackId), { method: 'DELETE' });
+          if (playlist) playlist.tracks = playlist.tracks.filter(function (t) { return String(t.id).toLowerCase() !== String(trackId).toLowerCase(); });
+          render();
+          setStatus(els.listStatus, 'Lagu dihapus.', 'success');
+        } catch (err) {
+          setStatus(els.listStatus, err.message || 'Gagal menghapus lagu.', 'error');
+          busy(btn, false);
+        }
+      });
+
+      // Jika sesi masih valid, langsung masuk panel.
+      loadPlaylist().catch(function (err) {
+        if (err.status !== 401) console.error('Gagal memuat panel:', err);
+        showLogin();
+      });
+    })();
+  </script>
+</body>
+</html>

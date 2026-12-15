@@ -1,0 +1,15 @@
+{
+  "name": "suno-player-lite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lite web player for a single Suno playlist. Download as M4A/MP3/WAV/FLAC from the player title.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
