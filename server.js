@@ -266,6 +266,52 @@ function extractTrackId(input) {
   return id ? id[0].toLowerCase() : null;
 }
 
+function extractShortCode(input) {
+  if (!input) return null;
+  const raw = String(input).trim();
+  const match = raw.match(/suno\.com\/s\/([A-Za-z0-9_-]+)/i);
+  if (match) return match[1];
+  if (/^[A-Za-z0-9_-]{8,32}$/.test(raw)) return raw; // kode pendek tanpa domain
+  return null;
+}
+
+// Tautan pendek suno.com/s/<kode> di-resolve mengikuti redirect Suno ke
+// halaman lagunya, lalu ditulis ulang menjadi URL kanonis /song/<uuid>?sh=<kode>.
+async function resolveShortTrack(input) {
+  const code = extractShortCode(input);
+  if (!code) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const shortUrl = `https://suno.com/s/${encodeURIComponent(code)}`;
+    const headers = sunoHeaders({ accept: 'text/html,*/*' });
+    const uuidFrom = (value) =>
+      ((value || '').match(/\/song\/([^/?#]+)/i)?.[1] || '').match(UUID_RE)?.[0] || null;
+
+    // HEAD dulu: cukup untuk mengikuti redirect tanpa badan respons.
+    // (Jangan body.cancel(): undici Node 18 crash saat stream dibatalkan di tengah.)
+    let res = await fetch(shortUrl, { method: 'HEAD', headers, redirect: 'follow', signal: controller.signal });
+    let uuid = uuidFrom(res.url);
+    if (!uuid) {
+      res = await fetch(shortUrl, { headers, redirect: 'follow', signal: controller.signal });
+      uuid = uuidFrom(res.url);
+      if (res.ok) {
+        // Badan dibaca sampai habis; cari tautan lagunya di HTML bila URL akhir bukan halaman lagu.
+        const html = await res.text();
+        if (!uuid) uuid = (html.match(/\/song\/([0-9a-f-]{36})/i)?.[1] || '').match(UUID_RE)?.[0] || null;
+      }
+    }
+    if (!uuid) return null;
+    const id = uuid.toLowerCase();
+    return { id, code, canonical: `https://suno.com/song/${id}?sh=${code}` };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Genre pendek dari teks gaya Suno: segmen awal sebelum koma/titik koma dibatasi panjangnya.
 function genreFromTags(tags) {
   const parts = String(tags || '').split(/[;,]/).map((s) => s.trim()).filter(Boolean);
@@ -757,9 +803,18 @@ async function handleAdminApi(req, res, url) {
       sendJson(res, err.status || 400, { error: err.message || 'Body tidak valid.' });
       return;
     }
-    const sunoId = extractTrackId(body.suno || body.sunoUrl || body.url || '');
+    const input = body.suno || body.sunoUrl || body.url || '';
+    let sunoId = extractTrackId(input);
+    let canonicalSongUrl = '';
     if (!sunoId) {
-      sendJson(res, 400, { error: 'Tempel URL lagu Suno, misalnya https://suno.com/song/…' });
+      const resolved = await resolveShortTrack(input);
+      if (resolved) {
+        sunoId = resolved.id;
+        canonicalSongUrl = resolved.canonical;
+      }
+    }
+    if (!sunoId) {
+      sendJson(res, 400, { error: 'Tempel URL lagu Suno, misalnya https://suno.com/song/… atau https://suno.com/s/…' });
       return;
     }
     const playlist = readPlaylist();
@@ -778,6 +833,12 @@ async function handleAdminApi(req, res, url) {
       sendJson(res, err.status || 502, { error: err.message || 'Gagal mengambil lagu dari Suno.' });
       return;
     }
+    // Kode pendek palsu di-redirect Suno ke lagu error "Page Not Found" — jangan tambahkan.
+    if (canonicalSongUrl && track.title === 'Page Not Found') {
+      sendJson(res, 400, { error: 'Tautan pendek tidak mengarah ke lagu yang valid.' });
+      return;
+    }
+    if (canonicalSongUrl) track.songUrl = canonicalSongUrl;
     // Lagu baru ditaruh di paling atas (terbaru dulu).
     playlist.tracks.unshift(track);
     if (!playlist.image) playlist.image = track.image || '';
