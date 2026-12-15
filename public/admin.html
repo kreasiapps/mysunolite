@@ -105,6 +105,18 @@
       </section>
 
       <section class="card">
+        <h2>Ganti PIN admin</h2>
+        <form id="pinForm">
+          <label for="newPinInput">PIN baru (4–10 digit angka)</label>
+          <input type="password" id="newPinInput" inputmode="numeric" autocomplete="new-password" maxlength="10" required>
+          <label for="confirmPinInput">Konfirmasi PIN baru</label>
+          <input type="password" id="confirmPinInput" inputmode="numeric" autocomplete="new-password" maxlength="10" required>
+          <button class="btn" type="submit" id="changePinBtn">Ganti PIN</button>
+          <p class="status" id="pinStatus" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card">
         <h2>Tambah lagu</h2>
         <form id="addForm">
           <label for="sunoInput">URL lagu Suno</label>
@@ -131,6 +143,7 @@
       var els = {};
       ['loginCard', 'loginForm', 'pinInput', 'loginBtn', 'loginStatus', 'panel',
        'logoutBtn', 'settingsForm', 'nameInput', 'descInput', 'saveSettingsBtn', 'settingsStatus',
+       'pinForm', 'newPinInput', 'confirmPinInput', 'changePinBtn', 'pinStatus',
        'addForm', 'sunoInput', 'addBtn', 'addStatus', 'trackCountLabel', 'trackList', 'listStatus']
         .forEach(function (id) { els[id] = document.getElementById(id); });
 
@@ -241,6 +254,32 @@
           setStatus(els.settingsStatus, err.message || 'Gagal menyimpan.', 'error');
         } finally {
           busy(els.saveSettingsBtn, false);
+        }
+      });
+
+      els.pinForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const pin = els.newPinInput.value;
+        const confirm = els.confirmPinInput.value;
+        if (!/^[0-9]{4,10}$/.test(pin)) {
+          setStatus(els.pinStatus, 'PIN harus 4–10 digit angka.', 'error');
+          return;
+        }
+        if (pin !== confirm) {
+          setStatus(els.pinStatus, 'Konfirmasi PIN tidak sama.', 'error');
+          return;
+        }
+        busy(els.changePinBtn, true);
+        setStatus(els.pinStatus, '');
+        try {
+          await api('/api/admin/pins', { method: 'POST', body: JSON.stringify({ adminPin: pin }) });
+          els.newPinInput.value = '';
+          els.confirmPinInput.value = '';
+          setStatus(els.pinStatus, 'PIN berhasil diganti. Pakai PIN baru saat login berikutnya.', 'success');
+        } catch (err) {
+          setStatus(els.pinStatus, err.message || 'Gagal mengganti PIN.', 'error');
+        } finally {
+          busy(els.changePinBtn, false);
         }
       });
 

@@ -146,6 +146,33 @@ function adminPin(env) {
   return env.ADMIN_PIN || '123456';
 }
 
+const PIN_ITERATIONS = 10000;
+
+async function pbkdf2Hash(pin, saltBytes, iterations = PIN_ITERATIONS) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return new Uint8Array(bits);
+}
+
+// PIN override (hasil ganti PIN dari panel) tersimpan sebagai hash PBKDF2 di KV.
+async function verifyAdminPin(env, candidate) {
+  if (typeof candidate !== 'string') return false;
+  const record = await kvGetJson(env, 'adminPin');
+  if (record?.salt && record?.hash) {
+    try {
+      const derived = await pbkdf2Hash(candidate, b64UrlToBytes(record.salt), Number(record.iter) || PIN_ITERATIONS);
+      return timingSafeEqual(bytesToB64Url(derived), record.hash);
+    } catch {
+      return false;
+    }
+  }
+  return timingSafeEqual(candidate, adminPin(env));
+}
+
 function sessionSecret(env) {
   return env.SESSION_SECRET || env.ADMIN_PIN || '123456';
 }
@@ -672,6 +699,24 @@ async function handleAdminApi(req, url, env) {
     return jsonResponse(200, await readPlaylist(env, origin));
   }
 
+  if (req.method === 'POST' && resource === 'pins') {
+    const body = await readJsonBody(req);
+    const pin = body?.adminPin;
+    if (typeof pin !== 'string' || !/^[0-9]{4,10}$/.test(pin)) {
+      return jsonResponse(400, { error: 'PIN harus terdiri dari 4 sampai 10 digit angka.' });
+    }
+    if (!env.PLAYLIST_KV) {
+      return jsonResponse(501, { error: 'Penyimpanan KV belum dikonfigurasi di server ini.' });
+    }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await pbkdf2Hash(pin, salt);
+    await env.PLAYLIST_KV.put(
+      'adminPin',
+      JSON.stringify({ salt: bytesToB64Url(salt), hash: bytesToB64Url(hash), iter: PIN_ITERATIONS })
+    );
+    return jsonResponse(200, { ok: true });
+  }
+
   if (req.method === 'POST' && resource === 'playlist' && id === 'tracks') {
     const body = await readJsonBody(req);
     const input = body.suno || body.sunoUrl || body.url || '';
@@ -726,7 +771,7 @@ async function handleAdminLogin(req, env) {
   } catch {
     return jsonResponse(400, { error: 'Body tidak valid.' });
   }
-  if (body && typeof body.pin === 'string' && timingSafeEqual(body.pin, adminPin(env))) {
+  if (body && (await verifyAdminPin(env, body.pin))) {
     const value = await makeSessionValue(env);
     return jsonResponse(
       200,

@@ -118,7 +118,7 @@ function readPinOverrides() {
   return {};
 }
 
-const pinOverrides = readPinOverrides();
+let pinOverrides = readPinOverrides();
 
 function adminPinMatches(candidate) {
   if (typeof candidate !== 'string') return false;
@@ -131,6 +131,30 @@ function adminPinMatches(candidate) {
   const provided = Buffer.from(candidate);
   const configured = Buffer.from(DEFAULT_ADMIN_PIN);
   return provided.length === configured.length && crypto.timingSafeEqual(provided, configured);
+}
+
+function hashPin(pin) {
+  const salt = crypto.randomBytes(16);
+  return {
+    salt: salt.toString('hex'),
+    hash: crypto.scryptSync(pin, salt, 64).toString('hex'),
+  };
+}
+
+function writePrivateJsonFile(file, value) {
+  const temporaryFile = `${file}.${process.pid}.tmp`;
+  try {
+    fsSync.writeFileSync(temporaryFile, JSON.stringify(value, null, 2), { mode: 0o600 });
+    fsSync.chmodSync(temporaryFile, 0o600);
+    fsSync.renameSync(temporaryFile, file);
+  } catch (error) {
+    try {
+      fsSync.unlinkSync(temporaryFile);
+    } catch (cleanupError) {
+      if (cleanupError.code !== 'ENOENT') console.error('Gagal membersihkan berkas PIN sementara:', cleanupError);
+    }
+    throw error;
+  }
 }
 
 function sessionIdOf(req) {
@@ -792,6 +816,26 @@ async function handleAdminApi(req, res, url) {
     if (typeof body.description === 'string') playlist.description = body.description.slice(0, 500);
     writeJsonFile(PLAYLIST_FILE, playlist);
     sendJson(res, 200, playlist);
+    return;
+  }
+
+  if (req.method === 'POST' && resource === 'pins') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err.status || 400, { error: err.message || 'Body tidak valid.' });
+      return;
+    }
+    const pin = body && body.adminPin;
+    if (typeof pin !== 'string' || !/^[0-9]{4,10}$/.test(pin)) {
+      sendJson(res, 400, { error: 'PIN harus terdiri dari 4 sampai 10 digit angka.' });
+      return;
+    }
+    const next = { ...pinOverrides, adminPin: hashPin(pin) };
+    writePrivateJsonFile(PIN_OVERRIDES_FILE, next);
+    pinOverrides = next;
+    sendJson(res, 200, { ok: true });
     return;
   }
 

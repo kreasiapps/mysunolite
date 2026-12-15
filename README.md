@@ -75,6 +75,8 @@ Panel minimal di `/nugaduhna` (PIN dari `ADMIN_PIN`, default `123456`):
 - Ubah nama & deskripsi playlist.
 - Tambah lagu lewat URL Suno (`https://suno.com/song/<id>`).
 - Hapus lagu dari playlist.
+- Ganti PIN admin (4–10 digit) — tersimpan sebagai hash secara persisten
+  (`admin-pins.json` di Node, KV di Workers; versi Workers butuh binding KV).
 
 PIN yang sebelumnya pernah diganti dari panel versi penuh (file
 `admin-pins.json`) tetap berlaku. File runtime lain dari versi penuh
