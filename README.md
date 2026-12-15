@@ -45,6 +45,8 @@ SUNO_TOKEN="token-suno" npm start   # hanya untuk lagu privat
 - Tema gelap/terang (mengikuti sistem pada kunjungan pertama).
 - Terakhir didengar (lagu, posisi, volume) disimpan di `localStorage`.
 - Media Session: kontrol dari notifikasi/layar kunci HP.
+- Penghitung pengunjung di atas footer: total pengunjung unik dan yang
+  sedang online (heartbeat 30 detik; ID pengunjung di-hash sebelum disimpan).
 
 ## Screenshot
 
@@ -89,6 +91,7 @@ PIN yang sebelumnya pernah diganti dari panel versi penuh (file
 | `public/playlist.json` | Satu playlist utama: `name`, `description`, `image`, `tracks[]` |
 | `config.json` | `appName`, `themeColor` |
 | `admin-pins.json` | (opsional, gitignored) override PIN lama |
+| `visitors.json` | (Node, gitignored) hash pengunjung unik + terakhir terlihat |
 
 Setiap lagu di `public/playlist.json` berbentuk
 `{ id, title, artist, genre, image, duration, audio, songUrl, addedAt }`

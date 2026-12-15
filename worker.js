@@ -117,6 +117,69 @@ async function kvPutJson(env, key, value, ttlSeconds) {
   }
 }
 
+/* ---------- Pengunjung ---------- */
+
+const VISITOR_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const ONLINE_WINDOW_MS = 90 * 1000;
+const memoryVisitors = new Map();
+
+async function hashClientId(clientId) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(clientId));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function loadVisitors(env) {
+  const saved = await kvGetJson(env, 'visitors');
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    const visitors = {};
+    for (const [hash, seenAt] of Object.entries(saved)) {
+      const ts = Number(seenAt);
+      if (/^[0-9a-f]{64}$/.test(hash) && Number.isFinite(ts)) visitors[hash] = ts;
+    }
+    return visitors;
+  }
+  return Object.fromEntries(memoryVisitors);
+}
+
+async function saveVisitors(env, visitors) {
+  if (env.PLAYLIST_KV) {
+    await kvPutJson(env, 'visitors', visitors, 60 * 60 * 24 * 365);
+    return;
+  }
+  memoryVisitors.clear();
+  for (const [hash, seenAt] of Object.entries(visitors)) memoryVisitors.set(hash, seenAt);
+}
+
+function visitorStats(visitors, now = Date.now()) {
+  let onlineNow = 0;
+  for (const seenAt of Object.values(visitors)) {
+    if (now - seenAt < ONLINE_WINDOW_MS) onlineNow++;
+  }
+  return { totalVisitors: Object.keys(visitors).length, onlineNow };
+}
+
+async function handlePresence(req, env) {
+  if (req.method !== 'POST') return jsonResponse(405, { error: 'Method not allowed.' });
+  let body;
+  try {
+    body = await readJsonBody(req, 4096);
+  } catch (err) {
+    return jsonResponse(err.status || 400, { error: err.message || 'Body tidak valid.' });
+  }
+  const clientId = body?.clientId;
+  if (typeof clientId !== 'string' || !UUID_RE.test(clientId)) {
+    return jsonResponse(400, { error: 'ID pengunjung tidak valid.' });
+  }
+  const now = Date.now();
+  const visitors = await loadVisitors(env);
+  visitors[await hashClientId(clientId)] = now;
+  for (const [hash, seenAt] of Object.entries(visitors)) {
+    if (now - seenAt > VISITOR_RETENTION_MS) delete visitors[hash];
+  }
+  await saveVisitors(env, visitors);
+  return jsonResponse(200, visitorStats(visitors, now));
+}
+
 async function sha256Bytes(text) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
@@ -818,6 +881,13 @@ export default {
         const playlist = await readPlaylist(env, url.origin);
         if (!playlist) return jsonResponse(404, { error: 'Playlist tidak ditemukan.' });
         return jsonResponse(200, playlist);
+      }
+
+      if (url.pathname === '/api/presence') return await handlePresence(request, env);
+
+      if (url.pathname === '/api/stats') {
+        if (method !== 'GET') return jsonResponse(405, { error: 'Method not allowed.' });
+        return jsonResponse(200, visitorStats(await loadVisitors(env)));
       }
 
       if (url.pathname.startsWith('/api/audio/')) {

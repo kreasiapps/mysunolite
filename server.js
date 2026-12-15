@@ -32,6 +32,7 @@ const INDEX = path.join(ROOT, 'public', 'index.html');
 const ADMIN_HTML = path.join(ROOT, 'public', 'admin.html');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 const PLAYLIST_FILE = path.join(ROOT, 'public', 'playlist.json');
+const VISITORS_FILE = path.join(ROOT, 'visitors.json');
 // Override PIN admin lama (admin-pins.json) tetap dibaca agar PIN yang
 // pernah diganti dari panel lama tidak terkunci setelah upgrade ke Lite.
 const PIN_OVERRIDES_FILE = path.join(ROOT, 'admin-pins.json');
@@ -88,6 +89,34 @@ function readAppConfig() {
 
 function writeJsonFile(file, value) {
   fsSync.writeFileSync(file, JSON.stringify(value, null, 2));
+}
+
+/* ---------- Pengunjung ---------- */
+
+const VISITOR_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const ONLINE_WINDOW_MS = 90 * 1000;
+
+function hashClientId(clientId) {
+  return crypto.createHash('sha256').update(clientId).digest('hex');
+}
+
+function readVisitors() {
+  const data = readJsonFile(VISITORS_FILE, {});
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+  const visitors = {};
+  for (const [hash, seenAt] of Object.entries(data)) {
+    const ts = Number(seenAt);
+    if (/^[0-9a-f]{64}$/.test(hash) && Number.isFinite(ts)) visitors[hash] = ts;
+  }
+  return visitors;
+}
+
+function visitorStats(visitors, now = Date.now()) {
+  let onlineNow = 0;
+  for (const seenAt of Object.values(visitors)) {
+    if (now - seenAt < ONLINE_WINDOW_MS) onlineNow++;
+  }
+  return { totalVisitors: Object.keys(visitors).length, onlineNow };
 }
 
 function readPlaylist() {
@@ -972,6 +1001,43 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       sendJson(res, 200, playlist);
+      return;
+    }
+
+    if (url.pathname === '/api/presence') {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      let body;
+      try {
+        body = await readJsonBody(req, 4096);
+      } catch (err) {
+        sendJson(res, err.status || 400, { error: err.message || 'Body tidak valid.' });
+        return;
+      }
+      const clientId = body && body.clientId;
+      if (typeof clientId !== 'string' || !UUID_RE.test(clientId)) {
+        sendJson(res, 400, { error: 'ID pengunjung tidak valid.' });
+        return;
+      }
+      const now = Date.now();
+      const visitors = readVisitors();
+      visitors[hashClientId(clientId)] = now;
+      for (const [hash, seenAt] of Object.entries(visitors)) {
+        if (now - seenAt > VISITOR_RETENTION_MS) delete visitors[hash];
+      }
+      writeJsonFile(VISITORS_FILE, visitors);
+      sendJson(res, 200, visitorStats(visitors, now));
+      return;
+    }
+
+    if (url.pathname === '/api/stats') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      sendJson(res, 200, visitorStats(readVisitors()));
       return;
     }
 
