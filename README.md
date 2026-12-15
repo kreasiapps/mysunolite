@@ -89,8 +89,32 @@ PIN yang sebelumnya pernah diganti dari panel versi penuh (file
 | `admin-pins.json` | (opsional, gitignored) override PIN lama |
 
 Setiap lagu di `playlist.json` berbentuk
-`{ id, title, artist, image, duration, audio, songUrl, addedAt }`
+`{ id, title, artist, genre, image, duration, audio, songUrl, addedAt }`
 dengan `audio` = `/api/audio/<id>`.
+
+## Deploy ke Cloudflare Workers
+
+Versi Workers (`worker.js` + `wrangler.toml`) menjalankan aplikasi yang sama
+di Cloudflare: halaman statis dari aset proyek, API di Worker, dan playlist
+hasil edit admin di KV. Frontend yang sama persis dipakai; yang membedakannya
+hanya tempat penyimpanan dan tidak adanya ffmpeg.
+
+```bash
+npx wrangler kv namespace create PLAYLIST_KV   # salin id ke wrangler.toml
+npx wrangler secret put ADMIN_PIN              # opsional, default 123456
+npx wrangler secret put SESSION_SECRET         # disarankan
+npx wrangler secret put SUNO_TOKEN             # opsional, hanya lagu privat
+npm run deploy:workers                          # atau: npx wrangler deploy
+```
+
+Catatan versi Workers:
+
+- Playlist dibaca dari KV; selama KV masih kosong, isinya diambil dari
+  `playlist.json` di repo ini. Perubahan dari panel admin ditulis ke KV,
+  bukan ke file.
+- Unduhan MP3/WAV/FLAC otomatis nonaktif (tampil gelap di menu) karena
+  Workers tidak bisa menjalankan ffmpeg; M4A tetap bisa.
+- Audio didekripsi per rentang byte dengan WebCrypto, jadi seek tetap jalan.
 
 ## Catatan
 

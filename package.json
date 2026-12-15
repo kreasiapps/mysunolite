@@ -6,7 +6,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "dev:workers": "npx wrangler dev",
+    "deploy:workers": "npx wrangler deploy"
   },
   "engines": {
     "node": ">=18"

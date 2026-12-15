@@ -1,0 +1,28 @@
+# Konfigurasi Cloudflare Workers untuk Suno Lite.
+#
+# Sebelum deploy pertama:
+#   1) Buat KV:  npx wrangler kv namespace create PLAYLIST_KV
+#      lalu salin id namespace-nya ke "id" di bawah.
+#   2) Secret:   npx wrangler secret put ADMIN_PIN        (default 123456 bila kosong)
+#                npx wrangler secret put SESSION_SECRET   (disarankan)
+#                npx wrangler secret put SUNO_TOKEN       (opsional, hanya lagu privat)
+#   3) Deploy:   npx wrangler deploy      (atau: npm run deploy:workers)
+name = "mysunolite"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+APP_NAME = "My Suno"
+THEME_COLOR = "#00a347"
+
+# Playlist hasil edit admin disimpan di KV ini. Bila masih kosong,
+# worker memakai seed dari playlist.json (aset statis di folder ini).
+[[kv_namespaces]]
+binding = "PLAYLIST_KV"
+id = "GANTI_DENGAN_ID_KV_ANDA"
+
+# Halaman statis (index.html, admin.html, screenshots, playlist.json seed)
+# disajikan dari folder proyek ini.
+[assets]
+directory = "."
+binding = "ASSETS"
