@@ -120,7 +120,7 @@ async function kvPutJson(env, key, value, ttlSeconds) {
 /* ---------- Pengunjung ---------- */
 
 const VISITOR_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
-const ONLINE_WINDOW_MS = 90 * 1000;
+const ONLINE_WINDOW_MS = 300 * 1000; // selaras throttle tulis KV 5 menit per pengunjung
 const memoryVisitors = new Map();
 
 async function hashClientId(clientId) {
@@ -128,26 +128,39 @@ async function hashClientId(clientId) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Data visitors di-cache di memori isolate 60 detik: heartbeat tidak membaca
+// KV setiap 30 detik. Memori lokal (heartbeat isolate ini) selalu digabung di atasnya.
+let visitorsCache = { data: null, loadedAt: 0 };
+
 async function loadVisitors(env) {
-  const saved = await kvGetJson(env, 'visitors');
-  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-    const visitors = {};
-    for (const [hash, seenAt] of Object.entries(saved)) {
-      const ts = Number(seenAt);
-      if (/^[0-9a-f]{64}$/.test(hash) && Number.isFinite(ts)) visitors[hash] = ts;
+  const now = Date.now();
+  if (!visitorsCache.data || now - visitorsCache.loadedAt >= 60000) {
+    const saved = await kvGetJson(env, 'visitors');
+    const data = {};
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      for (const [hash, seenAt] of Object.entries(saved)) {
+        const ts = Number(seenAt);
+        if (/^[0-9a-f]{64}$/.test(hash) && Number.isFinite(ts)) data[hash] = ts;
+      }
     }
-    return visitors;
+    visitorsCache = { data, loadedAt: now };
   }
-  return Object.fromEntries(memoryVisitors);
+  const visitors = visitorsCache.data;
+  for (const [hash, ts] of memoryVisitors) {
+    if (!visitors[hash] || visitors[hash] < ts) visitors[hash] = ts;
+  }
+  return visitors;
 }
 
-async function saveVisitors(env, visitors) {
-  if (env.PLAYLIST_KV) {
+// KHEMAT KUOTA KV: heartbeat memperbarui memori tiap saat, tetapi menulis ke
+// KV hanya untuk pengunjung baru atau maksimal tiap 5 menit per pengunjung.
+// Tanpa throttle ini, 1 tab terbuka = 2.880 write/hari (limit gratis: 1.000).
+async function persistVisitors(env, visitors, hash, prevSeenAt, now) {
+  memoryVisitors.set(hash, now);
+  const isNew = !prevSeenAt;
+  if (env.PLAYLIST_KV && (isNew || now - prevSeenAt > 300000)) {
     await kvPutJson(env, 'visitors', visitors, 60 * 60 * 24 * 365);
-    return;
   }
-  memoryVisitors.clear();
-  for (const [hash, seenAt] of Object.entries(visitors)) memoryVisitors.set(hash, seenAt);
 }
 
 function visitorStats(visitors, now = Date.now()) {
@@ -172,11 +185,16 @@ async function handlePresence(req, env) {
   }
   const now = Date.now();
   const visitors = await loadVisitors(env);
-  visitors[await hashClientId(clientId)] = now;
-  for (const [hash, seenAt] of Object.entries(visitors)) {
-    if (now - seenAt > VISITOR_RETENTION_MS) delete visitors[hash];
+  const hash = await hashClientId(clientId);
+  const prevSeenAt = visitors[hash] || 0;
+  visitors[hash] = now;
+  for (const [h, seenAt] of Object.entries(visitors)) {
+    if (now - seenAt > VISITOR_RETENTION_MS) {
+      delete visitors[h];
+      memoryVisitors.delete(h);
+    }
   }
-  await saveVisitors(env, visitors);
+  await persistVisitors(env, visitors, hash, prevSeenAt, now);
   return jsonResponse(200, visitorStats(visitors, now));
 }
 

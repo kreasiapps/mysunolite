@@ -122,6 +122,10 @@ Catatan versi Workers:
 - Unduhan MP3/WAV/FLAC otomatis nonaktif (tampil gelap di menu) karena
   Workers tidak bisa menjalankan ffmpeg; M4A tetap bisa.
 - Audio didekripsi per rentang byte dengan WebCrypto, jadi seek tetap jalan.
+- Penghitung pengunjung hemat kuota KV: heartbeat memperbarui memori isolate
+  dan hanya menulis ke KV maksimal tiap 5 menit per pengunjung (baca KV
+  di-cache 60 detik per isolate) — tanpa throttle ini satu tab terbuka bisa
+  menghabiskan kuota tulis gratis KV (1.000/hari) sendirian.
 
 ## Catatan
 
