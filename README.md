@@ -45,8 +45,6 @@ SUNO_TOKEN="token-suno" npm start   # hanya untuk lagu privat
 - Tema gelap/terang (mengikuti sistem pada kunjungan pertama).
 - Terakhir didengar (lagu, posisi, volume) disimpan di `localStorage`.
 - Media Session: kontrol dari notifikasi/layar kunci HP.
-- Penghitung pengunjung di atas footer: total pengunjung unik dan yang
-  sedang online (heartbeat 30 detik; ID pengunjung di-hash sebelum disimpan).
 
 ## Screenshot
 
@@ -91,7 +89,6 @@ PIN yang sebelumnya pernah diganti dari panel versi penuh (file
 | `public/playlist.json` | Satu playlist utama: `name`, `description`, `image`, `tracks[]` |
 | `config.json` | `appName`, `themeColor` |
 | `admin-pins.json` | (opsional, gitignored) override PIN lama |
-| `visitors.json` | (Node, gitignored) hash pengunjung unik + terakhir terlihat |
 
 Setiap lagu di `public/playlist.json` berbentuk
 `{ id, title, artist, genre, image, duration, audio, songUrl, addedAt }`
@@ -122,10 +119,6 @@ Catatan versi Workers:
 - Unduhan MP3/WAV/FLAC otomatis nonaktif (tampil gelap di menu) karena
   Workers tidak bisa menjalankan ffmpeg; M4A tetap bisa.
 - Audio didekripsi per rentang byte dengan WebCrypto, jadi seek tetap jalan.
-- Penghitung pengunjung hemat kuota KV: heartbeat memperbarui memori isolate
-  dan hanya menulis ke KV maksimal tiap 5 menit per pengunjung (baca KV
-  di-cache 60 detik per isolate) — tanpa throttle ini satu tab terbuka bisa
-  menghabiskan kuota tulis gratis KV (1.000/hari) sendirian.
 
 ## Catatan
 

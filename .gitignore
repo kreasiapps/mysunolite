@@ -3,7 +3,6 @@ node_modules/
 .DS_Store
 /admin-pins.json
 /admin-pins.json.*.tmp
-/visitors.json
 .wrangler/
 .dev.vars
 .dev.vars.*

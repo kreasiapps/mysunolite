@@ -117,87 +117,6 @@ async function kvPutJson(env, key, value, ttlSeconds) {
   }
 }
 
-/* ---------- Pengunjung ---------- */
-
-const VISITOR_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
-const ONLINE_WINDOW_MS = 300 * 1000; // selaras throttle tulis KV 5 menit per pengunjung
-const memoryVisitors = new Map();
-
-async function hashClientId(clientId) {
-  const digest = await crypto.subtle.digest('SHA-256', enc.encode(clientId));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-// Data visitors di-cache di memori isolate 60 detik: heartbeat tidak membaca
-// KV setiap 30 detik. Memori lokal (heartbeat isolate ini) selalu digabung di atasnya.
-let visitorsCache = { data: null, loadedAt: 0 };
-
-async function loadVisitors(env) {
-  const now = Date.now();
-  if (!visitorsCache.data || now - visitorsCache.loadedAt >= 60000) {
-    const saved = await kvGetJson(env, 'visitors');
-    const data = {};
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      for (const [hash, seenAt] of Object.entries(saved)) {
-        const ts = Number(seenAt);
-        if (/^[0-9a-f]{64}$/.test(hash) && Number.isFinite(ts)) data[hash] = ts;
-      }
-    }
-    visitorsCache = { data, loadedAt: now };
-  }
-  const visitors = visitorsCache.data;
-  for (const [hash, ts] of memoryVisitors) {
-    if (!visitors[hash] || visitors[hash] < ts) visitors[hash] = ts;
-  }
-  return visitors;
-}
-
-// KHEMAT KUOTA KV: heartbeat memperbarui memori tiap saat, tetapi menulis ke
-// KV hanya untuk pengunjung baru atau maksimal tiap 5 menit per pengunjung.
-// Tanpa throttle ini, 1 tab terbuka = 2.880 write/hari (limit gratis: 1.000).
-async function persistVisitors(env, visitors, hash, prevSeenAt, now) {
-  memoryVisitors.set(hash, now);
-  const isNew = !prevSeenAt;
-  if (env.PLAYLIST_KV && (isNew || now - prevSeenAt > 300000)) {
-    await kvPutJson(env, 'visitors', visitors, 60 * 60 * 24 * 365);
-  }
-}
-
-function visitorStats(visitors, now = Date.now()) {
-  let onlineNow = 0;
-  for (const seenAt of Object.values(visitors)) {
-    if (now - seenAt < ONLINE_WINDOW_MS) onlineNow++;
-  }
-  return { totalVisitors: Object.keys(visitors).length, onlineNow };
-}
-
-async function handlePresence(req, env) {
-  if (req.method !== 'POST') return jsonResponse(405, { error: 'Method not allowed.' });
-  let body;
-  try {
-    body = await readJsonBody(req, 4096);
-  } catch (err) {
-    return jsonResponse(err.status || 400, { error: err.message || 'Body tidak valid.' });
-  }
-  const clientId = body?.clientId;
-  if (typeof clientId !== 'string' || !UUID_RE.test(clientId)) {
-    return jsonResponse(400, { error: 'ID pengunjung tidak valid.' });
-  }
-  const now = Date.now();
-  const visitors = await loadVisitors(env);
-  const hash = await hashClientId(clientId);
-  const prevSeenAt = visitors[hash] || 0;
-  visitors[hash] = now;
-  for (const [h, seenAt] of Object.entries(visitors)) {
-    if (now - seenAt > VISITOR_RETENTION_MS) {
-      delete visitors[h];
-      memoryVisitors.delete(h);
-    }
-  }
-  await persistVisitors(env, visitors, hash, prevSeenAt, now);
-  return jsonResponse(200, visitorStats(visitors, now));
-}
-
 async function sha256Bytes(text) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
@@ -899,13 +818,6 @@ export default {
         const playlist = await readPlaylist(env, url.origin);
         if (!playlist) return jsonResponse(404, { error: 'Playlist tidak ditemukan.' });
         return jsonResponse(200, playlist);
-      }
-
-      if (url.pathname === '/api/presence') return await handlePresence(request, env);
-
-      if (url.pathname === '/api/stats') {
-        if (method !== 'GET') return jsonResponse(405, { error: 'Method not allowed.' });
-        return jsonResponse(200, visitorStats(await loadVisitors(env)));
       }
 
       if (url.pathname.startsWith('/api/audio/')) {
