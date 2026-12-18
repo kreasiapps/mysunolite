@@ -298,6 +298,69 @@
       .track-hit { grid-template-columns: 24px minmax(0, 1fr) 48px; gap: 10px; padding: 8px 12px; }
       .keys { display: none; }
     }
+
+    /* ===== Skin Winamp klasik ===== */
+    :root, html.dark {
+      --bg: #101013; --surface: #232328; --surface-2: #2e2e34; --border: #45454e;
+      --line: #45454e; --text: #e8e8ec; --muted: #b9b9c2; --faint: #8e8e98;
+      --accent: #33ff66; --accent-strong: #1db954; --accent-soft: #0d2818;
+      --accent-rgb: 51, 255, 102; --on-accent: #04150a;
+      --grad: linear-gradient(180deg, #55555e, #2e2e34);
+      --hover: rgba(51,255,102,.08); --hover-strong: rgba(51,255,102,.16);
+      --player-bg: linear-gradient(180deg, #3a3a40, #1d1d21);
+      --font-ui: Tahoma, Verdana, system-ui, sans-serif;
+    }
+    body { background: radial-gradient(900px 500px at 50% -10%, #26262c, #0a0a0c 65%) !important; }
+    .topbar { background: repeating-linear-gradient(180deg,#4a4a52 0 2px,#2c2c32 2px 4px) !important; border-bottom: 2px solid #0c0c0e; backdrop-filter: none; }
+    .brand { letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
+    .brand-mark { border-radius: 2px; color: #33ff66; border: 1px solid; border-color: #8a8a92 #0c0c0e #0c0c0e #8a8a92; box-shadow: none; }
+    .brand-tag { border-radius: 2px; color: #33ff66; border-color: #45454e; }
+    .eyebrow { color: #33ff66; font-family: "Courier New", monospace; }
+    .hero-info h1 { font-family: "Courier New", monospace; color: #33ff66; text-shadow: 0 0 18px rgba(51,255,102,.35); font-size: clamp(1.8rem,4.6vw,3.2rem); }
+    .desc, .stats { color: #9fd8ae; font-family: "Courier New", monospace; }
+    .btn { border-radius: 2px; border: 2px solid; border-color: #8a8a92 #0c0c0e #0c0c0e #8a8a92; background: linear-gradient(180deg,#55555e,#2e2e34); color: #f2f2f5; box-shadow: none; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+    .btn:active { border-color: #0c0c0e #8a8a92 #8a8a92 #0c0c0e; transform: none; }
+    .btn-primary { color: #33ff66; }
+    .tracks-card { border-radius: 2px; border: 2px solid; border-color: #6a6a72 #0c0c0e #0c0c0e #6a6a72; background: #000; box-shadow: 0 18px 50px rgba(0,0,0,.7); }
+    .toolbar { background: repeating-linear-gradient(180deg,#4a4a52 0 2px,#2c2c32 2px 4px); border-bottom: 2px solid #0c0c0e; }
+    .toolbar h2 { color: #e8e8ec; }
+    .count-pill { border-radius: 2px; background: #000; color: #33ff66; border-color: #45454e; font-family: "Courier New", monospace; }
+    .track { border-bottom: 1px solid #12261a; font-family: "Courier New", monospace; }
+    .track:hover { background: #0d2818; }
+    .track[data-active="true"] { background: #0000a8; }
+    .track[data-active="true"]::before { display: none; }
+    .track-title { color: #33ff66; font-weight: normal; font-size: 13px; }
+    .track-sub, .track-dur, .track-index { color: #1db954; }
+    .track[data-active="true"] .track-title, .track[data-active="true"] .track-sub,
+    .track[data-active="true"] .track-dur, .track[data-active="true"] .track-index { color: #fff; }
+    .eq i { background: #33ff66; border-radius: 0; }
+    .player { border-radius: 2px; border: 2px solid; border-color: #6a6a72 #0c0c0e #0c0c0e #6a6a72; backdrop-filter: none; box-shadow: 0 18px 50px rgba(0,0,0,.75); }
+    .np-art { border-radius: 2px; box-shadow: 0 0 0 1px #45454e; }
+    .np-text { background: #000; border: 2px solid; border-color: #0c0c0e #55555e #55555e #0c0c0e; padding: 6px 10px; box-shadow: inset 0 0 18px rgba(0,255,90,.14); }
+    .np-title { color: #33ff66; font-family: "Courier New", monospace; font-weight: bold; text-shadow: 0 0 8px rgba(51,255,102,.7); }
+    .np-artist { color: #1db954; font-family: "Courier New", monospace; }
+    .icon-btn { border-radius: 2px; border: 2px solid; border-color: #8a8a92 #0c0c0e #0c0c0e #8a8a92; background: linear-gradient(180deg,#55555e,#2e2e34); color: #f2f2f5; width: 40px; height: 36px; }
+    .icon-btn:hover { background: linear-gradient(180deg,#62626c,#38383f); color: #fff; }
+    .icon-btn:active { border-color: #0c0c0e #8a8a92 #8a8a92 #0c0c0e; }
+    .icon-btn.active { color: #33ff66; }
+    .topbar .icon-btn { width: 34px; height: 30px; }
+    .play-btn { border-radius: 2px; width: 52px; height: 40px; border: 2px solid; border-color: #8a8a92 #0c0c0e #0c0c0e #8a8a92; background: linear-gradient(180deg,#55555e,#2e2e34); color: #33ff66; box-shadow: none; animation: none !important; }
+    .play-btn:hover { transform: none; filter: brightness(1.15); }
+    .play-btn.is-playing { background: linear-gradient(180deg,#3d5a44,#22392a); }
+    .time { color: #33ff66; font-family: "Courier New", monospace; font-size: 13px; font-weight: bold; text-shadow: 0 0 8px rgba(51,255,102,.6); }
+    .range::-webkit-slider-runnable-track { height: 10px; border-radius: 0; background: linear-gradient(90deg,#0a7a33,#33ff66 var(--p),#101013 var(--p)); border: 1px solid #45454e; }
+    .range::-moz-range-track { height: 10px; border-radius: 0; background: linear-gradient(90deg,#0a7a33,#33ff66 var(--p),#101013 var(--p)); border: 1px solid #45454e; }
+    .range::-webkit-slider-thumb { width: 22px; height: 16px; margin-top: -4px; border-radius: 0; background: linear-gradient(180deg,#6a6a72,#3a3a40); border: 1px solid; border-color: #999 #111 #111 #999; box-shadow: none; }
+    .range::-moz-range-thumb { width: 22px; height: 16px; border-radius: 0; background: linear-gradient(180deg,#6a6a72,#3a3a40); border: 1px solid #999; }
+    .wa-spec { display: flex; align-items: flex-end; gap: 2px; height: 44px; margin-top: 18px; max-width: 520px; background: #000; border: 2px solid; border-color: #0c0c0e #55555e #55555e #0c0c0e; padding: 4px; }
+    .wa-spec i { flex: 1; height: 10%; background: linear-gradient(180deg,#ff3b30 0 18%,#ffd60a 18% 42%,#33ff66 42%); }
+    body.wa-playing .wa-spec i { animation: waEq .7s ease-in-out infinite alternate; }
+    @keyframes waEq { from { height: 10%; } to { height: 96%; } }
+    kbd { border-radius: 2px; background: #2e2e34; border-color: #45454e; color: #b9b9c2; }
+    .download-menu { border-radius: 2px; border: 2px solid; border-color: #6a6a72 #0c0c0e #0c0c0e #6a6a72; background: #232328; }
+    .download-item { border-radius: 0; font-family: "Courier New", monospace; }
+    .download-item:hover { background: #0000a8; color: #fff; }
+    @media (prefers-reduced-motion: reduce) { body.wa-playing .wa-spec i { animation: none; } }
   </style>
 </head>
 <body class="player-idle">
@@ -349,6 +412,7 @@
             <span class="dot"></span>
             <span id="totalDur">0 menit</span>
           </div>
+          <div class="wa-spec" id="waSpec" aria-hidden="true"></div>
           <div class="hero-actions">
             <button class="btn btn-primary" id="playAllBtn" type="button" aria-pressed="false">
               <svg class="icon icon-fill"><use id="playAllIconUse" href="#i-play"></use></svg>
@@ -443,6 +507,25 @@
   </div>
 
   <audio id="audio" preload="metadata"></audio>
+  <script>
+    (function () {
+      var spec = document.getElementById('waSpec');
+      if (spec) {
+        for (var i = 0; i < 36; i++) {
+          var b = document.createElement('i');
+          b.style.animationDelay = (-Math.random() * 0.7) + 's';
+          b.style.animationDuration = (0.45 + Math.random() * 0.6) + 's';
+          spec.appendChild(b);
+        }
+      }
+      var a = document.getElementById('audio');
+      if (a) {
+        var sync = function () { document.body.classList.toggle('wa-playing', !a.paused && !a.ended); };
+        ['play', 'pause', 'ended', 'playing', 'waiting'].forEach(function (ev) { a.addEventListener(ev, sync); });
+        sync();
+      }
+    })();
+  </script>
 
   <script>
     (function () {
