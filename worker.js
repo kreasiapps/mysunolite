@@ -59,6 +59,29 @@ function textResponse(status, text) {
   });
 }
 
+// CORS untuk API publik (audio/download/resolve/playlist/config/health):
+// aplikasi Kreasi Apps lain di origin berbeda (mis. AutoKreasi di
+// kreasiapps.github.io) perlu membaca audio sebagai blob untuk mastering
+// dan render, bukan hanya memutarnya. Endpoint admin TIDAK diberi CORS.
+const CORS_HEADERS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+  'access-control-allow-headers': 'range, content-type',
+  'access-control-expose-headers':
+    'content-length, content-range, content-type, content-disposition, accept-ranges',
+  'access-control-max-age': '86400',
+};
+
+function withCors(response) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 async function readJsonBody(req, limit = 65536) {
   const txt = await req.text();
   if (txt.length > limit) throw httpError(413, 'Data terlalu besar.');
@@ -802,32 +825,63 @@ export default {
     const url = new URL(request.url);
     const method = request.method;
     try {
+      if (method === 'OPTIONS' && url.pathname.startsWith('/api/') &&
+          !url.pathname.startsWith('/api/admin/')) {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+
       if (!['GET', 'HEAD', 'POST', 'PUT', 'DELETE'].includes(method)) {
         return jsonResponse(405, { error: 'Method not allowed.' });
       }
 
-      if (url.pathname === '/api/health') return jsonResponse(200, { ok: true });
+      if (url.pathname === '/api/health') return withCors(jsonResponse(200, { ok: true }));
 
       if (url.pathname === '/api/config') {
         if (method !== 'GET') return jsonResponse(405, { error: 'Method not allowed.' });
-        return jsonResponse(200, readConfig(env));
+        return withCors(jsonResponse(200, readConfig(env)));
       }
 
       if (url.pathname === '/api/playlist') {
         if (method !== 'GET') return jsonResponse(405, { error: 'Method not allowed.' });
         const playlist = await readPlaylist(env, url.origin);
-        if (!playlist) return jsonResponse(404, { error: 'Playlist tidak ditemukan.' });
-        return jsonResponse(200, playlist);
+        if (!playlist) return withCors(jsonResponse(404, { error: 'Playlist tidak ditemukan.' }));
+        return withCors(jsonResponse(200, playlist));
+      }
+
+      // Resolve link Suno (song/short/UUID) menjadi metadata lagu untuk
+      // aplikasi Kreasi Apps lain (AutoKreasi): judul, artis, cover,
+      // lirik, tags, durasi. Audio tetap lewat /api/audio/<id>.
+      if (url.pathname === '/api/resolve') {
+        if (method !== 'GET') return jsonResponse(405, { error: 'Method not allowed.' });
+        const input = url.searchParams.get('url') || url.searchParams.get('id') || '';
+        let id = extractTrackId(input);
+        if (!id) {
+          const resolved = await resolveShortTrack(input, env);
+          if (resolved) id = resolved.id;
+        }
+        if (!id) {
+          return withCors(jsonResponse(400, {
+            error: 'Tempel URL lagu Suno, misalnya https://suno.com/song/… atau https://suno.com/s/…',
+          }));
+        }
+        const clip = await getClip(id, env);
+        const track = normalizeTrack(clip);
+        const meta = clip.metadata || {};
+        return withCors(jsonResponse(200, {
+          ...track,
+          lyrics: typeof meta.prompt === 'string' ? meta.prompt : '',
+          tags: typeof meta.tags === 'string' ? meta.tags : '',
+        }));
       }
 
       if (url.pathname.startsWith('/api/audio/')) {
         const id = decodeURIComponent(url.pathname.slice('/api/audio/'.length)).replace(/\.\w+$/, '');
-        return await serveAudio(request, id, env);
+        return withCors(await serveAudio(request, id, env));
       }
 
       if (url.pathname.startsWith('/api/download/')) {
         const id = decodeURIComponent(url.pathname.slice('/api/download/'.length)).replace(/\.\w+$/, '');
-        return await handleDownload(request, url, id, env);
+        return withCors(await handleDownload(request, url, id, env));
       }
 
       // ---------- Admin: halaman di /nugaduhna (alias /admin.html) ----------
