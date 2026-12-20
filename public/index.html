@@ -6,6 +6,12 @@
   <title>Suno Player Lite</title>
   <meta name="description" content="Pemutar audio untuk satu playlist Suno.">
   <meta name="theme-color" content="#121110">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="My Suno">
+  <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ea580c'/%3E%3Cstop offset='1' stop-color='%23c2410c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffffff'/%3E%3C/svg%3E">
   <script>
     // Terapkan tema sebelum render pertama agar tidak berkedip.
@@ -103,6 +109,14 @@
     .brand-mark .icon { width: 18px; height: 18px; stroke-width: 2; }
     .brand-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--faint); border: 1px solid var(--line); padding: 3px 6px; border-radius: 999px; }
     .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
+    .install-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
+      border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface);
+      color: var(--text); font-size: 12.5px; font-weight: 700; white-space: nowrap; flex: none;
+    }
+    .install-btn:hover { background: var(--hover); }
+    .install-btn .icon { width: 15px; height: 15px; }
+    @media (max-width: 560px) { .install-btn span { display: none; } .install-btn { padding: 0 9px; } }
 
     .icon-btn {
       display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
@@ -313,6 +327,7 @@
     <symbol id="i-volume-x" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="M12 16v2"/></symbol>
   </svg>
 
@@ -324,6 +339,9 @@
         <span class="brand-tag">Lite</span>
       </a>
       <div class="topbar-actions">
+        <button class="install-btn" id="installBtn" type="button" hidden aria-label="Install App" title="Install App">
+          <svg class="icon"><use href="#i-install"></use></svg><span>Install App</span>
+        </button>
         <a class="icon-btn" href="admin.html" aria-label="Admin" title="Admin">
           <svg class="icon"><use href="#i-lock"></use></svg>
         </a>
@@ -1050,6 +1068,50 @@
       }
 
       load();
+    })();
+  </script>
+  <script>
+    /* ---------- PWA: service worker + tombol Install App ---------- */
+    (function () {
+      'use strict';
+      if ('serviceWorker' in navigator &&
+          (window.isSecureContext || location.hostname === 'localhost')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {
+            /* PWA opsional: player tetap jalan tanpa service worker. */
+          });
+        });
+      }
+
+      var btn = document.getElementById('installBtn');
+      if (!btn) return;
+      var standalone = window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      if (standalone) return;
+
+      var deferred = null;
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        deferred = event;
+        btn.hidden = false;
+      });
+      window.addEventListener('appinstalled', function () {
+        deferred = null;
+        btn.hidden = true;
+      });
+
+      /* Safari iOS tidak punya beforeinstallprompt: beri petunjuk manual. */
+      var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      if (isIos) btn.hidden = false;
+
+      btn.addEventListener('click', function () {
+        if (deferred) {
+          deferred.prompt();
+          deferred.userChoice.then(function () { deferred = null; btn.hidden = true; });
+        } else if (isIos) {
+          window.alert('Untuk memasang My Suno: ketuk tombol Bagikan di Safari, lalu pilih "Tambah ke Layar Utama".');
+        }
+      });
     })();
   </script>
 </body>
